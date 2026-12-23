@@ -206,21 +206,20 @@ class VariantAnnotator(LightningModule):
     def __init__(self, models, out_2d_len, k=10):
         super().__init__()
         self._models = nn.ModuleList(models)
-        self._out_1d_len = None
         self._out_2d_len = out_2d_len
         self._k = k
 
     def forward(self, x_ref, x_alt, strand, ref_len, alt_len):
         ftrs_ref = [model.forward(x_ref) for model in self._models]
         ftrs_alt = [model.forward(x_alt) for model in self._models]
-        if self._out_1d_len is None:
-            self._out_1d_len = ftrs_ref[0][0].shape[2]
+        # Local, not cached on self: mutating the module forces a recompile
+        out_1d_len = ftrs_ref[0][0].shape[2]
 
-        idxs = torch.arange(self._out_1d_len, device=ftrs_ref[0][0].device)
+        idxs = torch.arange(out_1d_len, device=ftrs_ref[0][0].device)
         dist = torch.where(
             strand == -1,
-            self._out_1d_len // 2 - 1 - idxs,
-            idxs - self._out_1d_len // 2
+            out_1d_len // 2 - 1 - idxs,
+            idxs - out_1d_len // 2
         )
         mask_1d_ref = (dist < ref_len) | (dist >= alt_len)
         mask_1d_alt = (dist < alt_len) | (dist >= ref_len)
@@ -232,13 +231,13 @@ class VariantAnnotator(LightningModule):
         ) + ~mask_1d_alt * (alt_len - 1)
         out_1d_idxs_ref = torch.where(
             strand == -1,
-            self._out_1d_len // 2 - 1 - dist_1d_ref,
-            dist_1d_ref + self._out_1d_len // 2
+            out_1d_len // 2 - 1 - dist_1d_ref,
+            dist_1d_ref + out_1d_len // 2
         )
         out_1d_idxs_alt = torch.where(
             strand == -1,
-            self._out_1d_len // 2 - 1 - dist_1d_alt,
-            dist_1d_alt + self._out_1d_len // 2
+            out_1d_len // 2 - 1 - dist_1d_alt,
+            dist_1d_alt + out_1d_len // 2
         )
         prob_ss_ref = torch.stack([
             model.forward_1d(ftrs).sigmoid().gather(
